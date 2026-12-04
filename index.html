@@ -100,15 +100,12 @@ async function boot() {
 }
 async function boot2() {
   if (/[?#&](code|access_token)=/.test(location.href)) { try { await withTimeout(db.auth.getSession(), 6000); } catch {} history.replaceState(null, '', location.pathname); }
-  const m = location.hash.match(/[#&]sb=([^&]+)/);
-  if (m) { history.replaceState(null, '', location.pathname);
-    try { const v = JSON.parse(atob(decodeURIComponent(m[1]))); await withTimeout(db.auth.setSession({ access_token: v.a, refresh_token: v.r }), 8000); } catch (e) { console.warn('session handoff', e); } }
   const main = $('#a14');
   const s = savedSession();
   if (!s) {
     const box = el('div', 'a14-deny'); const b = el('button', 'a14-btn', T('SIGN IN WITH DISCORD', 'เข้าสู่ระบบด้วย DISCORD')); b.type = 'button';
-    b.onclick = () => { location.href = 'https://prisonerofcustia-app.vercel.app/portal.html?to=admin'; };
-    box.append(el('p', '', T('Admins only. You will sign in on Prisoners of Custia (Discord) and come straight back here.', 'เฉพาะแอดมิน ระบบจะพาไปล็อกอิน Discord ที่เว็บ Prisoners of Custia แล้วพากลับมาที่นี่อัตโนมัติ')), b); main.replaceChildren(box); return; }
+    b.onclick = () => db.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo: location.origin + location.pathname } });
+    box.append(el('p', '', T('Admins only. Sign in with the same Discord account you use on Prisoners of Custia.', 'เฉพาะแอดมิน เข้าสู่ระบบด้วยบัญชี Discord เดียวกับที่ใช้ในเว็บ Prisoners of Custia')), b); main.replaceChildren(box); return; }
   let ok = false, err = ''; try { ok = (await call('custia_is_admin14')) === true; } catch (e) { err = e.message; }
   if (err) { main.replaceChildren(el('p', 'a14-deny', T('Could not reach the server: ', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ') + err + T(' — refresh the page.', ' — ลองรีเฟรชหน้า'))); return; }
   if (!ok) { const box = el('div', 'a14-deny'); const o = el('button', 'a14-del', T('SIGN OUT', 'ออกจากระบบ')); o.type = 'button'; o.onclick = async () => { await db.auth.signOut().catch(() => {}); localStorage.removeItem(SB_STORE); location.reload(); };
