@@ -68,8 +68,7 @@ html[lang=th] .a14-panel header h2{letter-spacing:.04em;font-family:'IBM Plex Sa
 <script type="module">
 /* CUSTIA Stage 14.43 — Admin board (admins only: custia_private.admins)
    switches (character creation, minigames) · post announcement · delete characters · accounts (delete) */
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const db = createClient('https://mtupbtlqbjtladkogjrq.supabase.co', 'sb_publishable_BuroUNv_POvAOMO4Gf2JsQ_3o6sPyCu');
+
 const H = document.documentElement;
 try { const l = localStorage.getItem('custia.language'); H.lang = l === 'th' ? 'th' : 'en'; } catch {}
 const T = (e, t) => H.lang === 'th' ? t : e, $ = s => document.querySelector(s);
@@ -78,12 +77,16 @@ const el = (t, c, x) => { const e = document.createElement(t); if (c) e.classNam
 // are open (auth lock). Read the saved session ourselves and call PostgREST with fetch + timeouts.
 const SB_URL = 'https://mtupbtlqbjtladkogjrq.supabase.co', SB_KEY = 'sb_publishable_BuroUNv_POvAOMO4Gf2JsQ_3o6sPyCu', SB_STORE = 'sb-mtupbtlqbjtladkogjrq-auth-token';
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(Error('timeout')), ms))]);
-function savedSession() { try { const v = JSON.parse(localStorage.getItem(SB_STORE) || 'null'); return v && (v.access_token ? v : v.currentSession) || null; } catch { return null; } }
-async function token() {
-  let s = savedSession(); if (!s) return null;
-  if (s.expires_at && s.expires_at * 1000 < Date.now() + 30000) { try { await withTimeout(db.auth.refreshSession(), 5000); } catch {} s = savedSession(); }
-  return s && s.access_token || null;
+const ADM_STORE = 'custia.adminSession';
+function savedSession() { try { const v = JSON.parse(localStorage.getItem(ADM_STORE) || 'null'); if (!v || !v.access_token) return null; if (v.expires_at && v.expires_at * 1000 < Date.now() + 15000) { localStorage.removeItem(ADM_STORE); return null; } return v; } catch { return null; } }
+function takeHandoff() {
+  const m = location.hash.match(/[#&]sb=([^&]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  try { const v = JSON.parse(atob(decodeURIComponent(m[1]))); const p = JSON.parse(atob(v.a.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    localStorage.setItem(ADM_STORE, JSON.stringify({ access_token: v.a, expires_at: p.exp })); } catch (e) { console.warn('handoff', e); }
 }
+function signOut() { try { localStorage.removeItem(ADM_STORE); } catch {} location.reload(); }
+async function token() { const s = savedSession(); return s && s.access_token || null; }
 async function call(n, a) {
   const t = await token();
   const r = await withTimeout(fetch(SB_URL + '/rest/v1/rpc/' + n, { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + (t || SB_KEY), 'Content-Type': 'application/json' }, body: JSON.stringify(a || {}) }), 12000);
@@ -99,18 +102,18 @@ async function boot() {
   try { await boot2(); } catch (e) { $('#a14').replaceChildren(el('p', 'a14-deny', 'Error: ' + e.message)); }
 }
 async function boot2() {
-  if (/[?#&](code|access_token)=/.test(location.href)) { try { await withTimeout(db.auth.getSession(), 6000); } catch {} history.replaceState(null, '', location.pathname); }
+  takeHandoff();
   const main = $('#a14');
   const s = savedSession();
   if (!s) {
-    const box = el('div', 'a14-deny'); const b = el('button', 'a14-btn', T('SIGN IN WITH DISCORD', 'เข้าสู่ระบบด้วย DISCORD')); b.type = 'button';
-    b.onclick = () => db.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo: location.origin + location.pathname } });
-    box.append(el('p', '', T('Admins only. Sign in with the same Discord account you use on Prisoners of Custia.', 'เฉพาะแอดมิน เข้าสู่ระบบด้วยบัญชี Discord เดียวกับที่ใช้ในเว็บ Prisoners of Custia')), b); main.replaceChildren(box); return; }
+    const box = el('div', 'a14-deny'); const b = el('button', 'a14-btn', T('GO TO MY PROFILE ON CUSTIA', 'ไปที่โปรไฟล์ของฉันบน CUSTIA')); b.type = 'button';
+    b.onclick = () => { location.href = 'https://prisonerofcustia-app.vercel.app/portal.html'; };
+    box.append(el('p', '', T('Admins only. Open Prisoners of Custia → ACCOUNT → press ⚙ ADMIN BOARD. This page opens already signed in (valid for about 1 hour, then open it again from your profile).', 'เฉพาะแอดมิน เข้าเว็บ Prisoners of Custia → ACCOUNT → กด ⚙ กระดานแอดมิน หน้านี้จะเปิดพร้อมล็อกอิน (ใช้ได้ประมาณ 1 ชั่วโมง หมดแล้วกดเปิดใหม่จากโปรไฟล์)')), b); main.replaceChildren(box); return; }
   let ok = false, err = ''; try { ok = (await call('custia_is_admin14')) === true; } catch (e) { err = e.message; }
-  if (err) { main.replaceChildren(el('p', 'a14-deny', T('Could not reach the server: ', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ') + err + T(' — refresh the page.', ' — ลองรีเฟรชหน้า'))); return; }
-  if (!ok) { const box = el('div', 'a14-deny'); const o = el('button', 'a14-del', T('SIGN OUT', 'ออกจากระบบ')); o.type = 'button'; o.onclick = async () => { await db.auth.signOut().catch(() => {}); localStorage.removeItem(SB_STORE); location.reload(); };
+  if (err) { if (/jwt|expired|token/i.test(err)) { try { localStorage.removeItem(ADM_STORE); } catch {} location.reload(); return; } main.replaceChildren(el('p', 'a14-deny', T('Could not reach the server: ', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ') + err + T(' — refresh the page.', ' — ลองรีเฟรชหน้า'))); return; }
+  if (!ok) { const box = el('div', 'a14-deny'); const o = el('button', 'a14-del', T('SIGN OUT', 'ออกจากระบบ')); o.type = 'button'; o.onclick = signOut;
     box.append(el('p', '', T('This account is not an admin.', 'บัญชีนี้ไม่ใช่แอดมิน')), o); main.replaceChildren(box); return; }
-  const out = document.getElementById('a14-out'); if (out) { out.hidden = false; out.onclick = async () => { await db.auth.signOut().catch(() => {}); localStorage.removeItem(SB_STORE); location.reload(); }; }
+  const out = document.getElementById('a14-out'); if (out) { out.hidden = false; out.onclick = signOut; }
   main.replaceChildren(); [switches(), poster(), tickets(), support(), chars(), users()].forEach(p => main.append(p));
 }
 
