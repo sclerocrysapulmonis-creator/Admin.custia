@@ -79,6 +79,8 @@ html[lang=th] .a14-panel header h2{letter-spacing:.04em;font-family:'IBM Plex Sa
 .lv-b.me{align-self:flex-end;background:#2b3a44}.lv-b.npc{align-self:flex-start;background:#1f3a2f}.lv-b.npc.sc{background:#26262b;color:#b9b9c2}
 .lv-b small{display:block;font-size:10.5px;color:#9a9aa2;margin-top:2px}
 .lv-wait{min-height:18px;font-size:12.5px;color:#d9a441}
+.lv-rx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:600 12px 'IBM Plex Mono',monospace}.lv-rx span{min-width:150px}.lv-rx .a14-btn{min-height:32px;padding:0 10px}
+.lv-sys{align-self:center;font-size:11.5px;color:#9a9aa2;background:#1a1a1e;border-radius:999px;padding:3px 10px}
 .lv-send{display:flex;gap:8px}.lv-send textarea{flex:1;min-height:46px;height:46px;resize:none}.lv-send .a14-btn{padding:0 18px}
 #a14-out{background:none;border:1px solid #ed003b;color:#ff6b88;border-radius:8px;padding:6px 10px;margin-left:4px;font:inherit;cursor:pointer}
 </style></head>
@@ -158,7 +160,7 @@ async function liveDesk() {
   const st = el('span', 'a14-sum', ''); top.append(lab, wl, st); p.append(top);
   const wrap = el('div', 'lv-wrap'), pl = el('div', 'lv-pl'), room = el('div', 'lv-room'), tabs = el('div', 'a14-tabs'), log = el('div', 'lv-log'), wait = el('div', 'lv-wait');
   const form = el('form', 'lv-send'), tx = document.createElement('textarea'); tx.className = 'a14-in'; tx.maxLength = 500; tx.placeholder = T('Write as the character… (Enter = send)', 'พิมพ์ในนามตัวละคร… (Enter = ส่ง)');
-  const send = el('button', 'a14-btn', T('SEND', 'ส่ง')); send.type = 'submit'; form.append(tx, send); room.append(tabs, log, wait, form); wrap.append(pl, room); p.append(wrap);
+  const send = el('button', 'a14-btn', T('SEND', 'ส่ง')); send.type = 'submit'; form.append(tx, send); const rxBar = el('div', 'lv-rx'); room.append(tabs, rxBar, log, wait, form); wrap.append(pl, room); p.append(wrap);
   let LV = { live: false, wait_sec: 45 }, players = {}, rows = [], last = 0, cur = null, curN = null, unread = {};
   const tm = d => new Date(d).toLocaleTimeString(H.lang === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
   const lastOf = u => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].user_id === u) return rows[i]; return null; };
@@ -176,9 +178,17 @@ async function liveDesk() {
     Object.keys(NPC).forEach(k => { if (!npcs.includes(k)) return; const b = el('button', 'a14-tab', NPC[k] + (unread[cur] && unread[cur][k] ? ' •' : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(k === curN)); b.onclick = () => { curN = k; paintRoom(); }; tabs.append(b); });
     const add = document.createElement('select'); add.className = 'a14-tab'; add.append(new Option(T('+ character', '+ ตัวละคร'), '')); Object.keys(NPC).filter(k => !npcs.includes(k)).forEach(k => add.append(new Option(NPC[k], k))); add.onchange = () => { if (add.value) { curN = add.value; paintRoom(); } }; tabs.append(add);
     if (unread[cur]) delete unread[cur][curN];
-    mine.filter(r => r.npc === curN).forEach(r => { const b = el('div', 'lv-b ' + (r.from_me ? 'me' : 'npc' + (r.by_admin ? '' : ' sc')), r.body); b.append(el('small', '', tm(r.created_at) + (r.from_me ? '' : r.by_admin ? T(' · you', ' · คุณตอบ') : T(' · script', ' · สคริปต์')))); log.append(b); });
+    mine.filter(r => r.npc === curN).forEach(r => { const g = /^\[\[rx:(base|rom):(-?\d+)\]\]$/.exec(r.body); if (g) { log.append(el('div', 'lv-sys', (g[1] === 'rom' ? T('Romance ', 'โรแมนติก ') : T('Friendship ', 'มิตรภาพ ')) + (+g[2] > 0 ? '+' : '') + g[2] + ' · ' + tm(r.created_at))); return; } const b = el('div', 'lv-b ' + (r.from_me ? 'me' : 'npc' + (r.by_admin ? '' : ' sc')), r.body); b.append(el('small', '', tm(r.created_at) + (r.from_me ? '' : r.by_admin ? T(' · you', ' · คุณตอบ') : T(' · script', ' · สคริปต์')))); log.append(b); });
     if (!log.children.length) log.append(el('p', 'a14-empty', T('No messages yet — you can text first.', 'ยังไม่มีข้อความ — พิมพ์ทักก่อนได้')));
-    log.scrollTop = 1e9; paintWait(); }
+    log.scrollTop = 1e9; paintWait(); paintRx(); }
+  function paintRx() { rxBar.replaceChildren(); if (!cur || !curN || curN === 'cistra') return; const u = players[cur] || {}, v = (u.rx || {})[curN];
+    const lab = (k, n) => k === 'base' ? T('Friendship ', 'มิตรภาพ ') + n : T('Romance ', 'โรแมนติก ') + n;
+    [['base', 0], ['rom', 1]].forEach(([k, i]) => { if (k === 'rom' && v && !v[3]) { rxBar.append(el('span', '', T('Romance: not with this hero', 'โรแมนติก: ตัวละครนี้คบไม่ได้'))); return; }
+      rxBar.append(el('span', '', lab(k, v ? v[i] + '/100' : '?')));
+      [-5, 5, 10].forEach(d => { const b = el('button', 'a14-btn', (d > 0 ? '+' : '') + d); b.type = 'button'; b.onclick = () => grant(k, d); rxBar.append(b); }); });
+    if (v && v[2]) rxBar.append(el('span', '', T('Status: ', 'สถานะ: ') + (v[2] === 'romance' ? T('dating', 'คบกัน') : T('friends', 'เพื่อน')))); }
+  async function grant(k, d) { if (!cur || !curN) return;
+    try { const r = await rest('custia_game_chat', { method: 'POST', body: { user_id: cur, npc: curN, from_me: false, by_admin: true, body: '[[rx:' + k + ':' + d + ']]', hero: (players[cur] || {}).hero || null }, prefer: 'return=representation' }); take(r, true); paintRoom(); toast(T('Sent — the player sees it in-game.', 'ส่งแล้ว ผู้เล่นจะเห็นในเกม')); } catch (e) { toast(e.message); } }
   function paintWait() { if (!cur || !curN) { wait.textContent = ''; return; } const t = rows.filter(r => r.user_id === cur && r.npc === curN), m = t[t.length - 1];
     const left = m && m.from_me ? LV.wait_sec - Math.floor((Date.now() - Date.parse(m.created_at)) / 1000) : 0;
     wait.textContent = !LV.live ? T('LIVE is off — players see only the choices.', 'LIVE ปิดอยู่ — ผู้เล่นเห็นแค่ตัวเลือก') : left > 0 ? T('Player is waiting · ', 'ผู้เล่นรออยู่ · ') + left + T('s before the "busy" reply', ' วิ ก่อนตัวละครตอบว่าไม่ว่าง') : ''; }
@@ -188,7 +198,7 @@ async function liveDesk() {
     if (changed) { paintPlayers(); paintRoom(); } }
   let busy = false, n = 0;
   async function poll(fresh) { if (busy || (!fresh && document.hidden)) return; busy = true; n++; try {
-      if (fresh || n % 8 === 0 || rows.some(r => !players[r.user_id] || players[r.user_id].name === '…')) { const P = await rest('custia_game_players?select=*&order=updated_at.desc'); (P || []).forEach(u => players[u.user_id] = u); if (!fresh) paintPlayers(); }
+      if (fresh || n % (cur ? 2 : 8) === 0 || rows.some(r => !players[r.user_id] || players[r.user_id].name === '…')) { const P = await rest('custia_game_players?select=*&order=updated_at.desc'); (P || []).forEach(u => players[u.user_id] = u); if (!fresh) { paintPlayers(); paintRx(); } }
       if (fresh || n % 4 === 0) { const L = await rest('custia_game_live?select=*&id=eq.1'); if (L && L[0] && (L[0].live !== LV.live || L[0].wait_sec !== LV.wait_sec)) { LV = L[0]; paintLive(); } }
       const C = fresh ? (await rest('custia_game_chat?select=*&order=id.desc&limit=1000') || []).reverse() : await rest('custia_game_chat?select=*&id=gt.' + last + '&order=id.asc&limit=500');
       take(C, fresh); if (fresh) { paintPlayers(); paintRoom(); } st.textContent = T('updated ', 'อัปเดต ') + tm(new Date()); } catch (e) { st.textContent = e.message; if (/jwt|expired/i.test(e.message)) { clearInterval(timer); st.textContent = T('Sign-in expired — open the board again from your profile.', 'ล็อกอินหมดอายุ — เปิดกระดานใหม่จากโปรไฟล์'); } } busy = false; }
