@@ -162,7 +162,7 @@ async function liveDesk() {
   let LV = { live: false, wait_sec: 45 }, players = {}, rows = [], last = 0, cur = null, curN = null, unread = {};
   const tm = d => new Date(d).toLocaleTimeString(H.lang === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
   const lastOf = u => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].user_id === u) return rows[i]; return null; };
-  const beep = () => { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .06; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch {} };
+  let AC = null; const beep = () => { try { const a = AC || (AC = new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .06; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch {} };
   function paintLive() { sw.checked = !!LV.live; ws.value = LV.wait_sec; }
   function paintPlayers() { pl.replaceChildren(); const list = Object.values(players).sort((a, b) => { const x = lastOf(a.user_id), y = lastOf(b.user_id); return (y ? y.id : 0) - (x ? x.id : 0); });
     if (!list.length) pl.append(el('p', 'a14-empty', T('No players yet.', 'ยังไม่มีผู้เล่น')));
@@ -186,11 +186,12 @@ async function liveDesk() {
       if (!fresh && r.from_me && !(r.user_id === cur && r.npc === curN && document.hasFocus())) { (unread[r.user_id] = unread[r.user_id] || {})[r.npc] = 1; beep(); }
       if (!players[r.user_id]) players[r.user_id] = { user_id: r.user_id, name: '…', hero: r.hero }; });
     if (changed) { paintPlayers(); paintRoom(); } }
-  async function poll(fresh) { try {
-      const P = await rest('custia_game_players?select=*&order=updated_at.desc'); (P || []).forEach(u => players[u.user_id] = u);
-      const L = await rest('custia_game_live?select=*&id=eq.1'); if (L && L[0]) { LV = L[0]; paintLive(); }
+  let busy = false, n = 0;
+  async function poll(fresh) { if (busy || (!fresh && document.hidden)) return; busy = true; n++; try {
+      if (fresh || n % 8 === 0 || rows.some(r => !players[r.user_id] || players[r.user_id].name === '…')) { const P = await rest('custia_game_players?select=*&order=updated_at.desc'); (P || []).forEach(u => players[u.user_id] = u); if (!fresh) paintPlayers(); }
+      if (fresh || n % 4 === 0) { const L = await rest('custia_game_live?select=*&id=eq.1'); if (L && L[0] && (L[0].live !== LV.live || L[0].wait_sec !== LV.wait_sec)) { LV = L[0]; paintLive(); } }
       const C = fresh ? (await rest('custia_game_chat?select=*&order=id.desc&limit=1000') || []).reverse() : await rest('custia_game_chat?select=*&id=gt.' + last + '&order=id.asc&limit=500');
-      take(C, fresh); if (fresh) { paintPlayers(); paintRoom(); } st.textContent = T('updated ', 'อัปเดต ') + tm(new Date()); } catch (e) { st.textContent = e.message; if (/jwt|expired/i.test(e.message)) { clearInterval(timer); st.textContent = T('Sign-in expired — open the board again from your profile.', 'ล็อกอินหมดอายุ — เปิดกระดานใหม่จากโปรไฟล์'); } } }
+      take(C, fresh); if (fresh) { paintPlayers(); paintRoom(); } st.textContent = T('updated ', 'อัปเดต ') + tm(new Date()); } catch (e) { st.textContent = e.message; if (/jwt|expired/i.test(e.message)) { clearInterval(timer); st.textContent = T('Sign-in expired — open the board again from your profile.', 'ล็อกอินหมดอายุ — เปิดกระดานใหม่จากโปรไฟล์'); } } busy = false; }
   async function setLive(patch) { try { const r = await rest('custia_game_live?id=eq.1', { method: 'PATCH', body: patch, prefer: 'return=representation' }); if (r && r[0]) { LV = r[0]; paintLive(); paintWait(); } } catch (e) { toast(e.message); paintLive(); } }
   sw.onchange = () => setLive({ live: sw.checked });
   ws.onchange = () => setLive({ wait_sec: Math.max(5, Math.min(600, +ws.value || 45)) });
@@ -200,7 +201,7 @@ async function liveDesk() {
   form.onsubmit = e => { e.preventDefault(); doSend(); };
   tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); } };
   paintLive(); paintRoom(); await poll(true);
-  const timer = setInterval(() => poll(false), 4000); setInterval(paintWait, 1000);
+  const timer = setInterval(() => poll(false), 4000); setInterval(() => { if (!document.hidden) paintWait(); }, 1000);
 }
 
 function panel(title, sub) { const p = el('section', 'a14-panel'); const h = el('header'); h.append(el('h2', '', title)); if (sub) h.append(el('p', '', sub)); p.append(h); return p; }
