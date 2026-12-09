@@ -62,10 +62,29 @@ html[lang=th] .a14-panel header h2{letter-spacing:.04em;font-family:'IBM Plex Sa
 .a14-key{display:flex;flex-direction:column;gap:6px}.a14-key code{font:600 12.5px 'IBM Plex Mono',monospace;padding:10px;border-radius:10px;background:#0e0e10;border:1px dashed #444;word-break:break-all;user-select:all}.a14-key small{font-size:11.5px;color:#9a9aa2}
 
 .a14-deny p{margin:0 0 14px}.a14-deny .a14-btn{padding:0 22px}
+#a14live{max-width:980px;margin:0 auto 16px}
+.lv-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lv-top label{display:flex;align-items:center;gap:8px;font:600 12px 'IBM Plex Mono',monospace;letter-spacing:.1em}
+.lv-top input[type=number]{width:70px;min-height:36px;padding:4px 8px;border-radius:8px;border:1px solid #333;background:#0e0e10;color:#ececec;font:inherit}
+.lv-wrap{display:grid;grid-template-columns:220px 1fr;gap:12px;min-height:420px}
+@media (max-width:820px){.lv-wrap{grid-template-columns:1fr}.lv-pl{max-height:180px}}
+.lv-pl{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:520px}
+.lv-p{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#1f1f23;cursor:pointer;border:1px solid transparent;text-align:left;color:inherit;font:inherit}
+.lv-p[aria-pressed=true]{border-color:#ed003b}.lv-p img{width:30px;height:30px;border-radius:50%;background:#333;flex:none}
+.lv-p div{flex:1;min-width:0;display:flex;flex-direction:column}.lv-p b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lv-p small{font-size:11px;color:#9a9aa2}
+.lv-dot{width:9px;height:9px;border-radius:50%;background:#d9a441;flex:none}
+.lv-room{display:flex;flex-direction:column;gap:8px;min-width:0}
+.lv-log{flex:1;min-height:300px;max-height:460px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:#0e0e10}
+.lv-b{max-width:75%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word;font-size:14px}
+.lv-b.me{align-self:flex-end;background:#2b3a44}.lv-b.npc{align-self:flex-start;background:#1f3a2f}.lv-b.npc.sc{background:#26262b;color:#b9b9c2}
+.lv-b small{display:block;font-size:10.5px;color:#9a9aa2;margin-top:2px}
+.lv-wait{min-height:18px;font-size:12.5px;color:#d9a441}
+.lv-send{display:flex;gap:8px}.lv-send textarea{flex:1;min-height:46px;height:46px;resize:none}.lv-send .a14-btn{padding:0 18px}
 #a14-out{background:none;border:1px solid #ed003b;color:#ff6b88;border-radius:8px;padding:6px 10px;margin-left:4px;font:inherit;cursor:pointer}
 </style></head>
 <body class="a14b"><div class="a14-top"><a href="https://prisonerofcustia-app.vercel.app/index.html">← PRISONERS OF CUSTIA</a><span>CUSTIA · ADMIN BOARD</span><div><button type="button" data-lang="th">TH</button><button type="button" data-lang="en">EN</button><button type="button" id="a14-out" hidden>SIGN OUT</button></div></div>
 <h1 class="a14-h1">ADMIN</h1>
+<section id="a14live" hidden></section>
 <main id="a14"><p class="a14-deny">…</p></main>
 <script type="module">
 /* CUSTIA Stage 14.43 — Admin board (admins only: custia_private.admins)
@@ -116,7 +135,72 @@ async function boot2() {
   if (!ok) { const box = el('div', 'a14-deny'); const o = el('button', 'a14-del', T('SIGN OUT', 'ออกจากระบบ')); o.type = 'button'; o.onclick = signOut;
     box.append(el('p', '', T('This account is not an admin.', 'บัญชีนี้ไม่ใช่แอดมิน')), o); main.replaceChildren(box); return; }
   const out = document.getElementById('a14-out'); if (out) { out.hidden = false; out.onclick = signOut; }
+  liveDesk();
   main.replaceChildren(); [switches(), poster(), tickets(), support(), chars(), users()].forEach(p => main.append(p));
+}
+
+/* LIVE CHAT — answer Custia Greenhouse phone chats as the characters (only accounts in custia_game_admins) */
+async function rest(path, opt = {}) {
+  const t = await token();
+  const r = await withTimeout(fetch(SB_URL + '/rest/v1/' + path, { method: opt.method || 'GET', headers: Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + (t || SB_KEY), 'Content-Type': 'application/json' }, opt.prefer ? { Prefer: opt.prefer } : {}), body: opt.body ? JSON.stringify(opt.body) : undefined }), 12000);
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch { j = txt; }
+  if (!r.ok) throw Error((j && (j.message || j.hint)) || ('HTTP ' + r.status)); return j;
+}
+async function liveDesk() {
+  let ok = false; try { ok = (await call('custia_is_game_admin')) === true; } catch {}
+  if (!ok) return;
+  const NPC = { scart: 'Dr. Scart', dasius: 'Dasius', wonder: 'Wonder', sanguis: 'Sanguis', garret: 'Garret', jame: 'Jame', dennis: 'Dennis', sillia: 'Sillia', strawberry: 'Mr. Strawberry' };
+  const box = document.getElementById('a14live'); box.hidden = false; box.replaceChildren();
+  const p = panel(T('LIVE CHAT · CUSTIA GREENHOUSE', 'ตอบแชทเอง · CUSTIA GREENHOUSE'), T('Only you can see this. Turn LIVE on and players can type freely; their character shows "typing…" and waits for you. If you miss the time, the character answers "busy".', 'เห็นได้เฉพาะคุณ เปิด LIVE แล้วผู้เล่นจะพิมพ์อิสระได้ ตัวละครจะขึ้น "กำลังพิมพ์…" รอคุณตอบ ถ้าไม่ทันเวลา ตัวละครจะตอบว่าไม่ว่าง'));
+  box.append(p);
+  const top = el('div', 'lv-top'), lab = el('label'), sw = document.createElement('input'); sw.type = 'checkbox'; sw.className = 'a14-toggle'; lab.append(sw, 'LIVE');
+  const wl = el('label'), ws = document.createElement('input'); ws.type = 'number'; ws.min = 5; ws.max = 600; wl.append(T('WAIT', 'รอ'), ws, T('sec', 'วิ'));
+  const st = el('span', 'a14-sum', ''); top.append(lab, wl, st); p.append(top);
+  const wrap = el('div', 'lv-wrap'), pl = el('div', 'lv-pl'), room = el('div', 'lv-room'), tabs = el('div', 'a14-tabs'), log = el('div', 'lv-log'), wait = el('div', 'lv-wait');
+  const form = el('form', 'lv-send'), tx = document.createElement('textarea'); tx.className = 'a14-in'; tx.maxLength = 500; tx.placeholder = T('Write as the character… (Enter = send)', 'พิมพ์ในนามตัวละคร… (Enter = ส่ง)');
+  const send = el('button', 'a14-btn', T('SEND', 'ส่ง')); send.type = 'submit'; form.append(tx, send); room.append(tabs, log, wait, form); wrap.append(pl, room); p.append(wrap);
+  let LV = { live: false, wait_sec: 45 }, players = {}, rows = [], last = 0, cur = null, curN = null, unread = {};
+  const tm = d => new Date(d).toLocaleTimeString(H.lang === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  const lastOf = u => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].user_id === u) return rows[i]; return null; };
+  const beep = () => { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .06; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch {} };
+  function paintLive() { sw.checked = !!LV.live; ws.value = LV.wait_sec; }
+  function paintPlayers() { pl.replaceChildren(); const list = Object.values(players).sort((a, b) => { const x = lastOf(a.user_id), y = lastOf(b.user_id); return (y ? y.id : 0) - (x ? x.id : 0); });
+    if (!list.length) pl.append(el('p', 'a14-empty', T('No players yet.', 'ยังไม่มีผู้เล่น')));
+    list.forEach(u => { const b = el('button', 'lv-p'); b.type = 'button'; b.setAttribute('aria-pressed', String(u.user_id === cur)); const im = document.createElement('img'); im.alt = ''; if (/^https:\/\//.test(u.avatar || '')) im.src = u.avatar;
+      const d = el('div'); const l = lastOf(u.user_id); d.append(el('b', '', u.name || T('No name', 'ไม่มีชื่อ')), el('small', '', (u.hero === 'caroline' ? 'Caroline' : u.hero === 'samuel' ? 'Samuel' : '') + (l ? ' · ' + tm(l.created_at) : '')));
+      b.append(im, d); if (unread[u.user_id] && Object.keys(unread[u.user_id]).length) b.append(el('span', 'lv-dot'));
+      b.onclick = () => { cur = u.user_id; const l2 = lastOf(cur); if (!(curN && rows.some(r => r.user_id === cur && r.npc === curN))) curN = l2 ? l2.npc : 'scart'; paintPlayers(); paintRoom(); }; pl.append(b); }); }
+  function paintRoom() { tabs.replaceChildren(); log.replaceChildren(); send.disabled = !cur;
+    if (!cur) { log.append(el('p', 'a14-empty', T('Pick a player.', 'เลือกผู้เล่นทางซ้าย'))); return; }
+    const mine = rows.filter(r => r.user_id === cur), npcs = [...new Set(mine.map(r => r.npc))]; if (curN && !npcs.includes(curN)) npcs.push(curN);
+    Object.keys(NPC).forEach(k => { if (!npcs.includes(k)) return; const b = el('button', 'a14-tab', NPC[k] + (unread[cur] && unread[cur][k] ? ' •' : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(k === curN)); b.onclick = () => { curN = k; paintRoom(); }; tabs.append(b); });
+    const add = document.createElement('select'); add.className = 'a14-tab'; add.append(new Option(T('+ character', '+ ตัวละคร'), '')); Object.keys(NPC).filter(k => !npcs.includes(k)).forEach(k => add.append(new Option(NPC[k], k))); add.onchange = () => { if (add.value) { curN = add.value; paintRoom(); } }; tabs.append(add);
+    if (unread[cur]) delete unread[cur][curN];
+    mine.filter(r => r.npc === curN).forEach(r => { const b = el('div', 'lv-b ' + (r.from_me ? 'me' : 'npc' + (r.by_admin ? '' : ' sc')), r.body); b.append(el('small', '', tm(r.created_at) + (r.from_me ? '' : r.by_admin ? T(' · you', ' · คุณตอบ') : T(' · script', ' · สคริปต์')))); log.append(b); });
+    if (!log.children.length) log.append(el('p', 'a14-empty', T('No messages yet — you can text first.', 'ยังไม่มีข้อความ — พิมพ์ทักก่อนได้')));
+    log.scrollTop = 1e9; paintWait(); }
+  function paintWait() { if (!cur || !curN) { wait.textContent = ''; return; } const t = rows.filter(r => r.user_id === cur && r.npc === curN), m = t[t.length - 1];
+    const left = m && m.from_me ? LV.wait_sec - Math.floor((Date.now() - Date.parse(m.created_at)) / 1000) : 0;
+    wait.textContent = !LV.live ? T('LIVE is off — players see only the choices.', 'LIVE ปิดอยู่ — ผู้เล่นเห็นแค่ตัวเลือก') : left > 0 ? T('Player is waiting · ', 'ผู้เล่นรออยู่ · ') + left + T('s before the "busy" reply', ' วิ ก่อนตัวละครตอบว่าไม่ว่าง') : ''; }
+  function take(list, fresh) { let changed = false; (list || []).forEach(r => { if (r.id <= last) return; last = r.id; rows.push(r); changed = true;
+      if (!fresh && r.from_me && !(r.user_id === cur && r.npc === curN && document.hasFocus())) { (unread[r.user_id] = unread[r.user_id] || {})[r.npc] = 1; beep(); }
+      if (!players[r.user_id]) players[r.user_id] = { user_id: r.user_id, name: '…', hero: r.hero }; });
+    if (changed) { paintPlayers(); paintRoom(); } }
+  async function poll(fresh) { try {
+      const P = await rest('custia_game_players?select=*&order=updated_at.desc'); (P || []).forEach(u => players[u.user_id] = u);
+      const L = await rest('custia_game_live?select=*&id=eq.1'); if (L && L[0]) { LV = L[0]; paintLive(); }
+      const C = fresh ? (await rest('custia_game_chat?select=*&order=id.desc&limit=1000') || []).reverse() : await rest('custia_game_chat?select=*&id=gt.' + last + '&order=id.asc&limit=500');
+      take(C, fresh); if (fresh) { paintPlayers(); paintRoom(); } st.textContent = T('updated ', 'อัปเดต ') + tm(new Date()); } catch (e) { st.textContent = e.message; if (/jwt|expired/i.test(e.message)) { clearInterval(timer); st.textContent = T('Sign-in expired — open the board again from your profile.', 'ล็อกอินหมดอายุ — เปิดกระดานใหม่จากโปรไฟล์'); } } }
+  async function setLive(patch) { try { const r = await rest('custia_game_live?id=eq.1', { method: 'PATCH', body: patch, prefer: 'return=representation' }); if (r && r[0]) { LV = r[0]; paintLive(); paintWait(); } } catch (e) { toast(e.message); paintLive(); } }
+  sw.onchange = () => setLive({ live: sw.checked });
+  ws.onchange = () => setLive({ wait_sec: Math.max(5, Math.min(600, +ws.value || 45)) });
+  async function doSend() { const t = tx.value.trim(); if (!t || !cur || !curN) return; send.disabled = true;
+    try { const r = await rest('custia_game_chat', { method: 'POST', body: { user_id: cur, npc: curN, from_me: false, by_admin: true, body: t, hero: (players[cur] || {}).hero || null }, prefer: 'return=representation' }); tx.value = ''; take(r, true); paintRoom(); } catch (e) { toast(e.message); }
+    send.disabled = false; tx.focus(); }
+  form.onsubmit = e => { e.preventDefault(); doSend(); };
+  tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); } };
+  paintLive(); paintRoom(); await poll(true);
+  const timer = setInterval(() => poll(false), 4000); setInterval(paintWait, 1000);
 }
 
 function panel(title, sub) { const p = el('section', 'a14-panel'); const h = el('header'); h.append(el('h2', '', title)); if (sub) h.append(el('p', '', sub)); p.append(h); return p; }
