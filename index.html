@@ -151,7 +151,7 @@ async function rest(path, opt = {}) {
 async function liveDesk() {
   let ok = false; try { ok = (await call('custia_is_game_admin')) === true; } catch {}
   if (!ok) return;
-  const NPC = { scart: 'Dr. Scart', dasius: 'Dasius', wonder: 'Wonder', sanguis: 'Sanguis', garret: 'Garret', jame: 'Jame', dennis: 'Dennis', sillia: 'Sillia', strawberry: 'Mr. Strawberry' };
+  const NPC = { scart: 'Dr. Scart', dasius: 'Dasius', wonder: 'Wonder', tabes: 'Tabes', sanguis: 'Sanguis', garret: 'Garret', jame: 'Jame', dennis: 'Dennis', sillia: 'Sillia', strawberry: 'Mr. Strawberry' };
   const box = document.getElementById('a14live'); box.hidden = false; box.replaceChildren();
   const p = panel(T('LIVE CHAT · CUSTIA GREENHOUSE', 'ตอบแชทเอง · CUSTIA GREENHOUSE'), T('Only you can see this. Turn LIVE on and players can type freely; their character shows "typing…" and waits for you. If you miss the time, the character answers "busy".', 'เห็นได้เฉพาะคุณ เปิด LIVE แล้วผู้เล่นจะพิมพ์อิสระได้ ตัวละครจะขึ้น "กำลังพิมพ์…" รอคุณตอบ ถ้าไม่ทันเวลา ตัวละครจะตอบว่าไม่ว่าง'));
   box.append(p);
